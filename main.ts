@@ -1,4 +1,4 @@
-// pumpb-0612 — defensive crowd-gated scalp: tight stop, fast harvest (paper only).
+// pumpb-0612 — crowd-gated concentration ladder with staged harvest (paper only).
 //
 // Winner study of the finished 21 Dec edition of this family (2,850 entries, only
 // 274 positive) showed the top titles all sharing one shape: a unique-buyer crowd
@@ -7,12 +7,23 @@
 // buyers, the median coin is worth 0.54x-0.81x an hour later, while the median
 // intra-hour peak is 1.25x-1.43x. The money is in leaving early, not in holding.
 //
-// This is the defensive sibling of that idea, tuned for a top-5-paid field where
-// surviving with a small positive beats swinging: smaller size (0.12 SOL core),
-// a -5% hard stop, a 6% trailing stop armed at +8%, harvest of 60% at +12% and
-// 65% of the rest at +26%, a 3-minute stall exit, and no moonbag — every position
-// is closed mechanically. In four non-overlapping 6h dev windows this profile had
-// the smallest worst-window loss of the variants tested.
+// Revision note (optimizer iteration, 25 Dec): this entry first shipped as a
+// defensive scalp (0.12 SOL core, -5% stop, harvest +12/+26%, no moonbag). Across
+// four non-overlapping 6h dev windows that profile totalled -0.157 SOL with a best
+// window of only +0.121 — in a top-5-paid field that has no upside tail to place
+// with, and it still bled in three of four windows. Six profiles were re-run on
+// the same harness (fill slot+2, 1.25% curve fee, 0.000105 SOL tx): the defensive
+// scalp, this ladder profile, a faster-harvest/-6%-stop variant (total +0.189,
+// best +0.566 but only 1 of 4 windows positive), a 28-buyer gate with 1.5x size
+// (-0.192; the stricter gate killed the tail), a heavier concentration variant
+// (-0.094; bigger size into large-reserve coins lost), and a 20-buyer early gate
+// (-0.419, worst window -0.750). This profile won on the combination that matters
+// here — positive total (+0.257), a real tail (best window +0.542), 2 of 4 windows
+// positive, worst window -0.177, max DD 1.8% — so it replaced the scalp: 0.18 SOL
+// core, -7% hard stop, 9% trailing stop armed at +12%, harvest 50% at +18%, 55%
+// of the rest at +45%, 60% of the rest at +100%, and the moonbag remainder trails
+// 30% from its peak. Same core parameters as our sibling entry in the parallel
+// edition of this family; the fields and final windows differ.
 //
 // Two tiers share the 5 position slots:
 //   core   — 24+ unique buyers, price 1.3x-2.4x launch, real reserve >= 3.5 SOL,
@@ -31,13 +42,13 @@ const P = {
   // core entry gate
   gateBuyers: 24, gateBuys: 28, multLo: 1.3, multHi: 2.4, minRealSol: 3.5,
   maxAgeS: 2400, maxSellRatio: 0.45, recentBuyers: 6, recentSellRatio: 0.6,
-  peakFrac: 0.82, entrySol: 0.12, minOrderSol: 0.05,
+  peakFrac: 0.82, entrySol: 0.18, minOrderSol: 0.05,
   // concentration ladder (adds only on strength)
-  addSol: 0.12, maxAdds: 3, addStep: 1.18, addMinRet: 1.1,
-  // defensive exits: tight stop, fast harvest, no moonbag (moonRet unreachable)
-  stop: 0.95, trail: 0.06, trailArm: 1.08, stallS: 180,
-  stages: [[1.12, 0.6], [1.26, 0.65]] as [number, number][],
-  moonRet: 999, moonTrail: 0.06, maxHoldS: 2700, holdMinRet: 1.25,
+  addSol: 0.22, maxAdds: 3, addStep: 1.18, addMinRet: 1.1,
+  // exits: hard stop, trailing stop, stall, staged harvest, moonbag trail
+  stop: 0.93, trail: 0.09, trailArm: 1.12, stallS: 240,
+  stages: [[1.18, 0.5], [1.45, 0.55], [2.0, 0.6]] as [number, number][],
+  moonRet: 1.35, moonTrail: 0.3, maxHoldS: 2700, holdMinRet: 1.25,
   // filler tier (guardrail pace)
   filler: {
     gateBuyers: 16, multLo: 1.05, multHi: 1.9, minRealSol: 2.0, maxAgeS: 1800,
@@ -141,7 +152,7 @@ function onBatch(batch: any): any[] {
     pending.set(o.client_id, { side: o.side, mint: o.mint, amount: o.side === "buy" ? Number(o.quote_lamports) : 0 });
   };
 
-  // ---- exits first: tight stop, trailing, stall, fast staged harvest, force-exit
+  // ---- exits first: stops, trailing, stall, staged harvest, force-exit near window end
   for (const [mint, pos] of positions) {
     if (orders.length >= caps.max_orders_per_batch) break;
     const m = mints.get(mint);
